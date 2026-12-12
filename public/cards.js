@@ -11,11 +11,53 @@ const slots=Array.from({length:120},(_,i)=>{
 let account={member:false,admin:false,clientId:''},online=false,shared=[],mine=[],local=[],reviews=[];
 let edit=null,seen=null,picking=false,fileBusy=false,saving=false,loading=0,dbPromise;
 let front=[],dots=[],timer,playURL='',movieFile,aborter=null;
-function tell(s){$('toast').hidden=false;$('toast').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,3600)}
-function show(d){for(const other of dialogs)if(other!==d&&other.open)other.close();if(!d.open)d.showModal()}
-for(const close of all('[data-close]'))close.onclick=()=>close.closest('dialog').close();
+const fx=NoelMotion;
+let detailRow=null,editorHome=null,flight=null,pickTime=0,pickOrigin=null,previousList='',closingPick=null;
+const main=document.querySelector('main');
+function tell(s,source=$('openLibrary')){
+ const toast=$('toast'),host=fx.top()?.open?fx.top():main;
+ if(toast.parentNode!==host)host.append(toast);
+ toast.hidden=false;toast.textContent=s;clearTimeout(timer);
+ fx.expand(toast,source,265);
+ timer=setTimeout(()=>fx.run(toast,[{opacity:1},{opacity:0,translate:'-50% -10px'}],175).then(ok=>{if(ok)toast.hidden=true}),3600);
+}
+function branch(card){return {...project(slots[card.slot]),w:20}}
+function show(d,source,home){fx.open(d,source,home)}
+function returnBook(){
+ const from=fx.top()===detail?(detailRow||$('openLibrary')):fx.origin(fx.top())||$('openLibrary');
+ show(collection,from,$('openLibrary'));return listCards();
+}
+function closePanel(d){
+ if(!d?.open||d.hasAttribute('data-exit')||saving||$('decision').open)return;
+ if(d===movieBox){
+  aborter?.abort();$('moviePlayer').pause();
+  if(seen){show(detail,fx.origin(d),detailRow||branch(seen));return}
+ }
+ if(d===$('loginBox')||(d===detail&&detailRow))return returnBook();
+ if(d===editor&&editorHome&&seen){show(detail,editorHome,detailRow||branch(seen));return}
+ fx.shrink(d,d===detail&&seen?branch(seen):undefined);
+}
+for(const close of all('[data-close]'))close.onclick=()=>closePanel(close.closest('dialog'));
+for(const d of dialogs)if(d!==$('decision'))d.oncancel=e=>{e.preventDefault();closePanel(d)};
+function decision(trigger,action,c){
+ const d=$('decision'),deleting=action==='刪除',from=fx.center(trigger);
+ d.toggleAttribute('data-danger',deleting);$('decisionTitle').textContent=action+'這枚吊飾？';
+ $('decisionText').textContent=c.title||c.message||'照片吊飾';$('reasonField').hidden=deleting;
+ $('reason').value='';$('agree').textContent=action;
+ d.showModal();fx.expand(d,from);$('decline').focus({preventScroll:true});
+ return new Promise(resolve=>{
+  let done=false;
+  const end=async accept=>{
+   if(done)return;done=true;
+   const result=accept?$('reason').value:null;
+   await fx.shrink(d,from,185);resolve(result);
+  };
+  d.oncancel=e=>{e.preventDefault();end(false)};
+  $('decline').onclick=()=>end(false);$('agree').onclick=()=>end(true);
+ });
+}
 function button(parent,label,action){const b=document.createElement('button');b.className='action';b.textContent=label;
- b.onclick=async()=>{b.disabled=true;try{await action()}catch(e){if(detail.open)$('detailError').textContent=e.message;else tell(e.message)}finally{b.disabled=false}};parent.append(b);return b}
+ b.onclick=async()=>{b.disabled=true;try{await action(b)}catch(e){if(detail.open)$('detailError').textContent=e.message;else tell(e.message)}finally{b.disabled=false}};parent.append(b);return b}
 function guestDB(){
  if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{const req=indexedDB.open('starlit-noel-ornaments',1);
   req.onupgradeneeded=()=>req.result.createObjectStore('cards',{keyPath:'id'});
@@ -46,12 +88,12 @@ async function refresh(){
  const valid=new Set([...mine,...local,...shared,...(account.admin?reviews:[])].map(c=>c.image).filter(Boolean));
  for(const key of photos.keys())if(!valid.has(key)&&key!==edit?.image)photos.delete(key);
  if(!account.admin)reviews=[];
- if(seen&&detail.open){
+ if(seen&&fx.top()===detail&&detail.open&&!detail.hasAttribute("data-exit")){
   const current=allCards().find(c=>c.id===seen.id);
-  if(!current&&!reviews.some(c=>c.id===seen.id)){detail.close();seen=null}
-  else if(current&&(current.rev!==seen.rev||current.mine!==seen.mine))inspect(current);
+  if(!current&&!reviews.some(c=>c.id===seen.id)){fx.shrink(detail,$("openLibrary"));seen=null}
+  else if(current&&(current.rev!==seen.rev||current.mine!==seen.mine))inspect(current,detailRow||branch(current),!!detailRow);
  }
- if(collection.open)await listCards();
+ if(fx.top()===collection&&collection.open)await listCards();
 }
 const allCards=()=>[...new Map([...shared,...mine,...local].map(c=>[c.id,c])).values()];
 function loadPic(src){
@@ -122,18 +164,77 @@ function hitsCard(p,x,y){
  const u=(p.yy*dx-p.yx*dy)/p.face,v=(p.xx*dy-p.xy*dx)/p.face;
  return Math.abs(u)<=p.w/2+5&&Math.abs(v)<=p.h/2+5;
 }
+// Track the real branch as the tree turns. The card settles into its own light.
+function hang(card,source){
+ const sample=$('sample'),r=sample.getBoundingClientRect(),v=fx.center(sample);
+ const start=r.top<0||r.bottom>innerHeight?fx.center($('saveCard')):v;
+ const p=branch(card);
+ main.dataset.flight='';window.hangingCard=true;
+ const needTurn=!p.front||p.face<.28||p.x<25||p.x>W-25||p.y<55||p.y>H-120;
+ if(needTurn)cameraTo(Math.PI/2-slots[card.slot].a,.075,1,520);
+ else if(zoom<.96)cameraTo(yaw,pitch,1,450);
+ const img=loadPic(source.image),ratio=ready(img)?clamp(img.naturalWidth/img.naturalHeight,.52,1.65):.85;
+ const duration=reduced.matches?0:880;
+ return new Promise(resolve=>{
+  const complete=()=>{
+   if(flight?.complete!==complete)return;
+   clearTimeout(flight.fallback);
+   flight=null;window.hangingCard=false;delete main.dataset.flight;
+   const end=branch(card);
+   inspect(card,end);resolve();
+  };
+  flight={card:source,start,ratio,size:Math.min(r.height*.82,132),at:performance.now(),elapsed:0,duration,complete};
+  if(duration){
+   fx.shrink(editor,start,165);
+   // Finish safely even if the tab is hidden and animation frames are suspended.
+   flight.fallback=setTimeout(complete,2300);
+  }else{fx.finish(editor);complete()}
+ });
+}
+function paintFlight(){
+ const f=flight;if(!f||!f.duration)return;
+ const now=performance.now();f.elapsed+=Math.min(105,now-f.at);f.at=now;
+ const p=branch(f.card),t=clamp(f.elapsed/f.duration,0,1),a=f.start;
+ const path=q=>{const u=ease(q);return [a.x+(p.x-a.x)*u+Math.sin(u*Math.PI)*Math.min(62,W*.12),a.y+(p.y-a.y)*u-Math.sin(u*Math.PI)*Math.min(86,H*.13)]};
+ const u=clamp((t-.1)/.67,0,1),[x,y]=path(u);
+ ink.save();ink.globalCompositeOperation='lighter';
+ for(let i=0;i<19;i++){
+  const [tx,ty]=path(Math.max(0,u-i*.017));
+  ink.globalAlpha=.72*(1-i/19)*Math.sin(Math.PI*u);
+  ink.fillStyle='#ffdb8a';ink.beginPath();ink.arc(tx+Math.sin(i*19)*i*.42,ty+Math.cos(i*7)*i*.42,1.9-i*.07,0,tau);ink.fill();
+ }
+ const burst=ease((t-.64)/.36);
+ for(let i=0;i<14;i++){
+  const angle=i*tau/14,r=burst*(i%2?28:43);
+  ink.globalAlpha=Math.sin(burst*Math.PI)*.95;ink.fillStyle='#ffe7ac';ink.beginPath();
+  ink.arc(p.x+Math.cos(angle)*r,p.y+Math.sin(angle)*r,1.55,0,tau);ink.fill();
+ }
+ ink.restore();
+ const h=f.size+(p.k*14*1.18-f.size)*ease(u),w=h*f.ratio;
+ ink.save();ink.globalAlpha=ease(t/.2)*(1-ease((t-.62)/.25));orient(ink,p,x,y,1-ease(u));
+ ink.rotate(-.12*Math.sin(Math.PI*u));art(ink,f.card,-w/2,-h/2,w,h,time);ink.restore();
+ ornamentLight(ink,x,y,30,ease((t-.45)/.26),f.card.slot,time);
+ if(t>=1)f.complete();
+}
 function paintScene(){
  const factor=Math.min(2,devicePixelRatio||1);if(overlay.width!==Math.round(W*factor)||overlay.height!==Math.round(H*factor)){overlay.width=Math.round(W*factor);overlay.height=Math.round(H*factor)}
  ink.setTransform(factor,0,0,factor,0,0);ink.clearRect(0,0,W,H);front=[];dots=[];
  const cards=allCards(),visibility=ease((zoom-.73)/.27),photo=ease((zoom-1.23)/.45);
  const hint=cards.length>0&&photo<.5&&!picking;
  if($('viewHint').hidden!==hint){$('viewHint').hidden=hint;$('zoomHint').hidden=!hint}
- if(picking){
+ if(picking||closingPick){
+  const elapsed=performance.now()-pickTime;
   const occupied=new Set(cards.filter(c=>c.id!==edit?.id).map(c=>c.slot));
   slots.forEach((s,i)=>{const p=project(s);if(!p.front||occupied.has(i))return;
-   const r=i===edit.slot?9:5;ink.beginPath();ink.arc(p.x,p.y,r,0,tau);ink.fillStyle=i===edit.slot?'#ffdf8e':'#2c2930';ink.fill();ink.strokeStyle='#f9d38b';ink.lineWidth=2;ink.stroke();dots.push({...p,i})});
+   const amount=reduced.matches?1:ease((elapsed-Math.hypot(p.x-pickOrigin.x,p.y-pickOrigin.y)*.19)/265);
+   const u=closingPick?1-ease((performance.now()-closingPick.at)/210):amount;
+   if(!u)return;
+   ink.save();ink.globalAlpha=u;
+   const r=(i===edit.slot?9:5)*u;ink.beginPath();ink.arc(p.x,p.y,r,0,tau);ink.fillStyle=i===edit.slot?'#ffdf8e':'#2c2930';ink.fill();ink.strokeStyle='#f9d38b';ink.lineWidth=2;ink.stroke();ink.restore();if(picking)dots.push({...p,i})});
+  if(closingPick&&performance.now()-closingPick.at>=210)closingPick=null;
  }
  if(visibility>0)for(const {c:card,p} of cards.map(c=>({c,p:project(slots[c.slot])})).filter(item=>item.p.front).sort((a,b)=>a.p.depth-b.p.depth)){
+  if(flight?.card.id===card.id)continue;
   const w=p.k*14,h=w*1.18,alpha=visibility*ease((p.face-.02)/.20);
   if(p.x<-w||p.x>W+w||p.y<-h||p.y>H+h)continue;
   const blend=photoBlend(card,photo);
@@ -144,6 +245,7 @@ function paintScene(){
   art(ink,card,-w/2,-h/2,w,h,time+yaw);ink.restore();
   if(alpha*blend>.25)front.push({...p,c:card,w,h});
  }
+ paintFlight();
  if(editor.open&&edit)preview($('sample'),edit);
  if(detail.open&&seen)preview($('inspectArt'),seen);
 }
@@ -162,7 +264,7 @@ scene.addEventListener('pointerup',e=>{
  const box=scene.getBoundingClientRect(),x=e.clientX-box.left,y=e.clientY-box.top;
  if(picking){const found=dots.map(p=>({...p,dist:Math.hypot(x-p.x,y-p.y)})).sort((u,v)=>u.dist-v.dist)[0];
   if(found?.dist<=24){edit.slot=found.i;finishPick()}return}
- const hit=[...front].reverse().find(p=>hitsCard(p,x,y));if(hit)inspect(hit.c);
+ const hit=[...front].reverse().find(p=>hitsCard(p,x,y));if(hit){haltCamera();inspect(hit.c,hit)}
 });
 function freeSlot(){
  const used=new Set(allCards().map(c=>c.slot));let best=-1,distance=Infinity;
@@ -170,7 +272,7 @@ function freeSlot(){
  return best>=0?best:slots.findIndex((_,i)=>!used.has(i));
 }
 function branchLabel(){return '第 '+(Math.floor(edit.slot/15)+1)+' 層 · '+(edit.slot%15+1)+' 號'}
-function form(c=null){
+function form(c=null,from=$('createCard')){
  const slot=c?.slot??freeSlot();if(slot<0){tell('這棵樹的掛點已滿。');return}
  edit=c?{...c}:{id:crypto.randomUUID(),slot,title:'',message:'',effect:'glow',image:'',status:'draft',rev:0,mine:true};
  $('upload').value='';$('cardTitle').value=edit.title;$('greeting').value=edit.message;$('effect').value=edit.effect;
@@ -178,14 +280,40 @@ function form(c=null){
  $('draftHint').textContent=account.member?'私人吊飾只有你可見；申請公開後由管理員審核。':'訪客草稿只在這個瀏覽器保存。清除網站資料後會消失。';
  const priv=edit.status==='pending'||edit.status==='approved'?'pending':'private';
  document.querySelector('input[name=scope][value="'+priv+'"]').checked=true;
- $('editorError').textContent='';show(editor);preview($('sample'),edit);
+ $('editorError').textContent='';editorHome=c?fx.center(from):null;show(editor,from,editorHome||$('createCard'));preview($('sample'),edit);
 }
 $('createCard').onclick=()=>form();
-$('pickBranch').onclick=()=>{picking=true;editor.close();$('cardActions').hidden=true;$('placement').hidden=false;auto=false;updateAuto()};
-function finishPick(){picking=false;$('cardActions').hidden=false;$('placement').hidden=true;$('branchLabel').textContent=branchLabel();show(editor)}
+$('pickBranch').onclick=()=>{
+ pickOrigin=fx.center($('pickBranch'));picking=true;closingPick=null;pickTime=performance.now();
+ fx.shrink(editor,pickOrigin,190);
+ $('cardActions').inert=true;
+ fx.run($('cardActions'),[{opacity:1,scale:1},{opacity:0,scale:.82}],175).then(ok=>{if(ok&&picking)$('cardActions').hidden=true});
+ $('placement').hidden=false;
+ fx.expand($('placement'),pickOrigin);auto=false;updateAuto();
+};
+function finishPick(){
+ if(!picking)return;
+ const target=branch(edit),from=target.front&&target.x>0&&target.x<W&&target.y>0&&target.y<H?target:fx.center($('placeDone'));
+ picking=false;closingPick=reduced.matches?null:{at:performance.now()};
+ $('cardActions').hidden=false;$('cardActions').inert=false;
+ fx.run($('cardActions'),[{opacity:0,scale:.82},{opacity:1,scale:1}],200);
+ fx.run($('placement'),[{opacity:1,scale:1},{opacity:0,scale:.82}],150).then(ok=>{if(ok&&!picking)$('placement').hidden=true});
+ $('branchLabel').textContent=branchLabel();
+ show(editor,from,editorHome||$('createCard'));
+ fx.expand($('branchLabel'),$('pickBranch'),290,260);
+}
 $('placeDone').onclick=finishPick;
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&picking)finishPick()});
-$('effect').onchange=()=>edit.effect=$('effect').value;
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape'||e.defaultPrevented||e.isComposing)return;
+ if(!picking&&!fx.top()&&!$('decision').open)return;
+ e.preventDefault();
+ if(e.repeat)return;
+ if($('decision').open)$('decline').click();
+ else if(picking)finishPick();
+ else closePanel(fx.top());
+});
+$('effect').onchange=()=>{edit.effect=$('effect').value;fx.pop($('sample'))};
+$('privacy').onchange=e=>fx.pop(e.target.parentElement);
 async function decodeImage(src){
  const img=new Image();img.src=src;await img.decode();if(img.naturalWidth*img.naturalHeight>48000000)throw Error('照片解析度過大。');return img;
 }
@@ -210,14 +338,15 @@ async function imported(file){
 }
 $('upload').onchange=async()=>{
  const f=$('upload').files[0],target=edit;if(!f)return;fileBusy=true;$('editorError').textContent='正在準備卡面…';$('saveCard').disabled=true;
- try{const {image,card}=await imported(f);if(edit!==target)return;edit.image=image;
+ try{const {image,card}=await imported(f);if(edit!==target)return;await loadPic(image).decode();if(edit!==target)return;edit.image=image;
+  if(editor.open){preview($('sample'),edit);fx.expand($('sample'),$('upload'),370)}
   if(card){$('cardTitle').value=String(card.title||'').slice(0,40);$('greeting').value=String(card.subtitle||'').slice(0,140);
    edit.effect=/rainbow|prism/i.test(card.foil||'')?'rainbow':'glow';$('effect').value=edit.effect}
   $('editorError').textContent=card?'卡面已匯入，前景已合成為靜態照片。':'';
  }catch(e){$('editorError').textContent=e.message}finally{fileBusy=false;$('saveCard').disabled=false}
 };
 $('saveCard').onclick=async()=>{
- if(saving||fileBusy||!edit)return;saving=true;$('saveCard').disabled=true;
+ if(saving||fileBusy||!edit)return;saving=true;editor.inert=true;$('saveCard').disabled=true;
  try{
   const c={...edit,title:$('cardTitle').value.trim(),message:$('greeting').value.trim(),effect:$('effect').value};
   if(!c.title&&!c.message&&!c.image)throw Error('請加一張照片或寫一句祝福。');
@@ -226,46 +355,56 @@ $('saveCard').onclick=async()=>{
    if(c.image?.startsWith('data:'))body.image=c.image;
    await api('cards/'+c.id,'PUT',body);
    if(local.some(d=>d.id===c.id))await localOp('delete',c.id);
-  }else{if(c.status!=='draft')throw Error('登入已失效，請再次登入。');c.status='draft';await localOp('put',c)}
-  await refresh();editor.close();const saved=allCards().find(d=>d.id===c.id);if(saved)inspect(saved);else tell('已儲存，請重新整理吊飾簿。');
- }catch(e){$('editorError').textContent=e.message}finally{saving=false;$('saveCard').disabled=false}
+  }else{if(c.status!=='draft')throw Error('登入已失效，請再次登入。');c.status='draft';c.edited=Date.now();await localOp('put',c)}
+  previousList='';await refresh();const saved=allCards().find(d=>d.id===c.id);
+  if(saved)await hang(saved,c);else{fx.shrink(editor);tell('已儲存，請重新整理吊飾簿。')}
+ }catch(e){$('editorError').textContent=e.message}finally{saving=false;editor.inert=false;$('saveCard').disabled=false}
 };
 async function listCards(){
  const select=$('scopeList');let opt=select.querySelector('[value=review]');
  if(account.admin&&!opt){opt=document.createElement('option');opt.value='review';opt.textContent='審核後台';select.append(opt)}
  if(!account.admin&&opt)opt.remove();
- const scope=select.value||'mine',list=$('list');list.replaceChildren();
+ const scope=select.value||'mine',list=$('list');
  $('account').textContent=account.member?'我的帳號':'登入';
  let data=scope==='public'?shared:[...mine,...local];
  if(scope==='review'){try{reviews=(await api('cards?scope=review')).cards;data=reviews}catch(e){$('listHint').textContent=e.message;return}}
- if(select.value!==scope)return;
+ if(select.value!==scope||fx.top()!==collection)return;
+ const key=[scope,account.member,account.admin,online,...data.map(c=>[c.id,c.rev,c.status,c.title,c.message,c.effect,c.slot,c.mine,c.edited])];
+ // Draft edits also replace the image, without changing the server revision.
+ const fingerprint=JSON.stringify(key);
+ if(previousList===fingerprint&&list.children.length)return;
+ const oldHeight=collection.offsetHeight;
+ previousList=fingerprint;list.replaceChildren();
  $('listHint').textContent=scope==='review'?'審核照片與祝福後再公開。':scope==='public'?online?'所有訪客都能查看通過審核的吊飾。':'離線模式。公共樹需透過已部署的網址開啟。':account.member?'你的帳號作品與此裝置的草稿。':'此裝置的訪客草稿，清除網站資料後會消失。';
  if(!data.length){const p=document.createElement('p');p.textContent=scope==='mine'?'還沒有吊飾。選「掛上祝福」製作第一枚。':'目前沒有作品。';list.append(p)}
  for(const c of data){const b=document.createElement('button'),label=document.createElement('strong'),tag=document.createElement('small');
-  b.className='row';label.textContent=c.title||c.message.slice(0,15)||'照片吊飾';tag.textContent=statuses[c.status];b.append(label,tag);b.onclick=()=>inspect(c);list.append(b)}
+  b.className='row';label.textContent=c.title||c.message.slice(0,15)||'照片吊飾';tag.textContent=statuses[c.status];b.append(label,tag);b.onclick=()=>inspect(c,fx.center(b),true);list.append(b)}
+ [...list.children].slice(0,12).forEach((row,i)=>fx.run(row,[{opacity:0,translate:'0 -10px'},{opacity:1,translate:'0 0'}],235,35*i));
+ fx.grow(collection,oldHeight);
 }
-$('openLibrary').onclick=()=>{show(collection);listCards();refresh().catch(e=>tell(e.message))};
+$('openLibrary').onclick=()=>{show(collection,$('openLibrary'),$('openLibrary'));listCards();refresh().catch(e=>tell(e.message))};
 $('scopeList').onchange=listCards;
-function inspect(c){
+function inspect(c,source=branch(c),fromBook=false){
+ detailRow=fromBook?source:null;
  seen=c;$('detailTitle').textContent=c.title||'聖誕祝福';$('detailMessage').textContent=c.message;
  $('detailState').textContent=statuses[c.status]+(c.note?' · '+c.note:'');$('detailError').textContent='';
  const buttons=$('detailButtons');buttons.replaceChildren();
  if(c.mine){
-  button(buttons,'製作 MP4',()=>startMovie(c));button(buttons,c.status==='draft'&&account.member?'存到帳號':'編輯',()=>form(c));
+  button(buttons,'製作 MP4',b=>startMovie(c,b));button(buttons,c.status==='draft'&&account.member?'存到帳號':'編輯',b=>form(c,b));
   if(c.status!=='draft'&&c.status!=='private')button(buttons,'轉為私人',async()=>{await api('cards/'+c.id,'PUT',{title:c.title,message:c.message,slot:c.slot,effect:c.effect,rev:c.rev,status:'private'});await afterChange()});
-  button(buttons,'刪除',async()=>{if(!confirm('確定刪除這枚吊飾？'))return;if(c.status==='draft')await localOp('delete',c.id);else await api('cards/'+c.id,'DELETE',{rev:c.rev});await afterChange()});
+  button(buttons,'刪除',async b=>{if(await decision(b,'刪除',c)===null)return;if(c.status==='draft')await localOp('delete',c.id);else await api('cards/'+c.id,'DELETE',{rev:c.rev});await afterChange()});
  }
  if(account.admin&&['pending','approved'].includes(c.status)){
-  const moderate=status=>async()=>{const note=status==='approved'?'':prompt('給作者的原因（選填）','');if(note===null)return;
+  const moderate=status=>async b=>{const note=status==='approved'?'':await decision(b,status==='rejected'?'退回':'下架',c);if(note===null)return;
    await api('review/'+c.id,'POST',{rev:c.rev,status,note});await afterChange()};
   if(c.status==='pending'){button(buttons,'核准公開',moderate('approved'));button(buttons,'退回',moderate('rejected'))}
   else button(buttons,'下架',moderate('removed'));
  }
- button(buttons,'返回吊飾簿',()=>{show(collection);return listCards()});show(detail);preview($('inspectArt'),c);
+ button(buttons,'返回吊飾簿',b=>{if(!detailRow)detailRow=fx.center(b);return returnBook()});show(detail,source);preview($('inspectArt'),c);
 }
-async function afterChange(){await refresh();show(collection);await listCards()}
+async function afterChange(){previousList='';seen=null;await refresh();await returnBook()}
 $('account').onclick=async()=>{
- show($('loginBox'));const area=$('googleBtn');area.replaceChildren();$('signout').hidden=!account.member;
+ show($('loginBox'),$('account'));const area=$('googleBtn');area.replaceChildren();$('signout').hidden=!account.member;
  $('loginHint').textContent=account.member?(account.admin?'已登入管理員帳號。':'已登入，可保存私人吊飾或申請公開。'):!online?'單檔模式提供本機草稿與影片匯出。會員功能請從共用樹網址開啟。':!account.clientId?'此站尚未設定 Google 登入。':'登入後可將草稿存到帳號，並申請公開。';
  if(account.member||!online||!account.clientId)return;
  try{
@@ -310,10 +449,10 @@ function movieFrame(g,w,h,t,c,startYaw){
   g.fillStyle='#fbf1e0';writeLines(g,c.message.replace(/\s+/g,' '),bw/2,bottom+12,505,'20px sans-serif',26)}
  g.globalAlpha=.83;g.fillStyle='#f7ddb0';g.font='italic 21px Georgia';g.textAlign='center';g.fillText('Starlit Noël',bw/2,960);g.restore();
 }
-async function startMovie(c){
+async function startMovie(c,trigger){
  if(aborter)return;let img=loadPic(c.image);if(img&&!ready(img))await img.decode();
  if(playURL){$('moviePlayer').pause();URL.revokeObjectURL(playURL);playURL=''}
- const old={yaw,pitch,zoom,auto,time};show(movieBox);$('movieResult').hidden=true;$('movieProgress').hidden=false;$('movieProgress').value=0;$('movieText').textContent='正在準備星空與音樂…';
+ const old={yaw,pitch,zoom,auto,time};$('movieResult').hidden=true;$('movieProgress').hidden=false;$('movieProgress').value=0;$('movieText').textContent='正在準備星空與音樂…';show(movieBox,trigger);
  const resumeSong=!carol.paused;carol.pause();
  aborter=new AbortController();window.renderingMovie=true;auto=false;
  try{
@@ -323,11 +462,13 @@ async function startMovie(c){
   if(aborter.signal.aborted)return;
   playURL=URL.createObjectURL(blob);movieFile=new File([blob],'Starlit-Noel.mp4',{type:'video/mp4'});
   $('moviePlayer').src=playURL;$('movieLink').href=playURL;$('shareMovie').hidden=!navigator.canShare?.({files:[movieFile]});
+  const oldHeight=movieBox.offsetHeight,progress=fx.center($('movieProgress'));
   $('movieText').textContent='影片已完成，包含你的吊飾、祝福和《Jingle Bells》。';$('movieResult').hidden=false;$('movieProgress').hidden=true;
+  fx.grow(movieBox,oldHeight);fx.expand($('movieResult'),progress,490);
  }catch(e){if(e.name!=='AbortError')$('movieText').textContent='影片製作失敗：'+e.message}
  finally{window.renderingMovie=false;aborter=null;yaw=old.yaw;pitch=old.pitch;zoom=old.zoom;auto=old.auto;time=old.time;lastTime=performance.now();updateAuto();if(resumeSong&&!movieBox.open)startCarol()}
 }
-$('stopMovie').onclick=()=>{aborter?.abort();movieBox.close()};movieBox.oncancel=()=>aborter?.abort();movieBox.onclose=()=>{$('moviePlayer').pause();startCarol()};
+$('stopMovie').onclick=()=>closePanel(movieBox);movieBox.onclose=()=>{$('moviePlayer').pause();startCarol()};
 $('shareMovie').onclick=async()=>{try{await navigator.share({files:[movieFile],title:'星夜聖誕'})}catch(e){if(e.name!=='AbortError')tell('可用「下載 MP4」儲存後分享。')}};
 refresh().catch(e=>tell(e.message));setInterval(()=>{if(!document.hidden&&!window.renderingMovie&&!saving&&online)refresh().catch(()=>{})},20000);
 })();

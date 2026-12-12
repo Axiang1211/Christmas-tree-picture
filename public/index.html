@@ -47,5 +47,8 @@ header,.tools,#sound{z-index:1}@media(max-height:480px){#sound{top:9px}}
 <dialog id="loginBox"><div class="dhead"><h2>帳號</h2><button data-close aria-label="關閉">×</button></div><p id="loginHint"></p><div id="googleBtn"></div><button id="signout" class="action" hidden>登出</button></dialog>
 <dialog id="detail"><div class="dhead"><h2 id="detailTitle">聖誕祝福</h2><button data-close aria-label="關閉">×</button></div><canvas id="inspectArt" width="580" height="370"></canvas><p class="copy" id="detailMessage"></p><p id="detailState"></p><div class="cmds" id="detailButtons"></div><div class="notice" id="detailError" role="status"></div></dialog>
 <dialog id="movieBox"><div class="dhead"><h2>聖誕影片</h2><button id="stopMovie" aria-label="關閉或取消">×</button></div><p id="movieText" role="status"></p><progress id="movieProgress" max="1" value="0"></progress><div id="movieResult" hidden><video id="moviePlayer" controls playsinline></video><div class="cmds"><a id="movieLink" download="Starlit-Noel.mp4">下載 MP4</a><button class="action" id="shareMovie">分享影片</button></div></div></dialog>
+<dialog id="decision" aria-labelledby="decisionTitle"><div class="dhead"><h2 id="decisionTitle"></h2></div>
+<p id="decisionText"></p><label class="field" id="reasonField">給作者的原因（選填）<textarea id="reason" rows="2" maxlength="160"></textarea></label>
+<div class="cmds"><button class="action" id="decline">取消</button><button class="action primary" id="agree"></button></div></dialog>
 </main>
-<script src=tree.js></script><script src=movie.js></script><script src=cards.js></script></html>
+<script src=tree.js></script><script src=movie.js></script><script src=motion.js></script><script src=cards.js></script></html>

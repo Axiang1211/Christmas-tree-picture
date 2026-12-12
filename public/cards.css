@@ -19,3 +19,49 @@ dialog fieldset{border:1px solid #60708477;border-radius:8px;font-size:13px;marg
 dialog [hidden],main [hidden]{display:none!important}progress{width:100%;accent-color:#d6bc81}#movieLink{color:#ffdf9d}#movieResult video{width:100%;max-height:44dvh}
 @media(max-width:930px){#cardActions{left:50%;transform:translateX(-50%);bottom:100px;white-space:nowrap}#cardActions button{min-height:34px;font-size:13px;padding:5px 12px}}
 @media(max-height:500px){#cardActions{left:10px;bottom:7px;transform:none}#cardActions button{min-height:30px;padding:3px 6px}.tools{left:auto;right:6px;transform:none}#placement{top:45px}}
+
+/* Feedback stays attached to the control or surface that changed. */
+button:not(#sound),#movieLink{position:relative}
+button,#movieLink{isolation:isolate;overflow:hidden;transition:background-color .2s,color .2s,box-shadow .2s,scale .16s,opacity .2s}
+button:active:not(:disabled),#movieLink:active{scale:.955}
+button:focus-visible,#movieLink:focus-visible{outline:2px solid #ffdc91;outline-offset:2px}
+button .touchLight{display:block;position:absolute;pointer-events:none;background:radial-gradient(circle,#fff3ce,transparent 67%);border-radius:50%;margin:0;translate:-50% -50%}
+#sound svg .slash,#sound[aria-pressed=false] svg .slash{display:block;stroke-dasharray:32;stroke-dashoffset:32;transition:stroke-dashoffset .3s}
+#sound[aria-pressed=false] svg .slash{stroke-dashoffset:0}
+#auto svg,#auto span,#viewHint:not([hidden]),#zoomHint:not([hidden]){animation:rise .23s both}
+dialog{transform-origin:center;overscroll-behavior:contain}
+dialog[open]::backdrop{animation:veil .28s ease-out both}
+dialog[data-exit]{pointer-events:none}
+dialog[data-exit]::backdrop{animation:unveil .22s ease-in both}
+dialog :is(input,textarea,select,fieldset){transition:box-shadow .2s,border-color .2s,background .2s}
+dialog :is(input,textarea,select):focus-visible{outline:0;border-color:#d8bc7e;box-shadow:0 0 0 3px #f2d3931c}
+dialog input[type=radio]{accent-color:#eacc84}
+dialog fieldset label{transition:color .18s}
+dialog fieldset label:has(input:checked){color:#f6d181}
+#movieLink{display:inline-block;padding:8px;border-radius:9px}
+#movieProgress{transform-origin:left;animation:fillLine .32s both}
+#movieResult .cmds>*{animation:rise .32s .14s both}
+#movieResult video{border-radius:10px;background:#080f20;aspect-ratio:9/16;object-fit:contain}
+#decision{width:min(365px,calc(100% - 30px))}
+#decisionText{overflow-wrap:anywhere}
+#decision[data-danger] #agree{color:#fff2e0;background:#843c42}
+#list .row{transition:background .2s,padding .2s}
+#list .row:hover,#list .row:focus-visible{padding-left:10px;padding-right:10px}
+#sample,#inspectArt{display:block;transform-origin:center}
+main[data-flight] :is(#scene,#cardActions,.tools){pointer-events:none}
+#placement,#toast{translate:-50% 0;transform:none}
+#toast{position:fixed}
+@keyframes rise{from{opacity:0;translate:0 7px}to{opacity:1;translate:0 0}}
+@keyframes veil{from{background:#03091900}to{background:#030919aa}}
+@keyframes unveil{from{background:#030919aa}to{background:#03091900}}
+@keyframes fillLine{from{scale:0 1}to{scale:1}}
+@keyframes treeLight{0%{clip-path:circle(0 at 50% 15%);opacity:0}30%{opacity:1}100%{clip-path:circle(125% at 50% 15%);opacity:1}}
+@keyframes firstStar{from{scale:.3;rotate:-30deg;opacity:0}to{scale:1;rotate:0deg;opacity:1}}
+@keyframes unfold{from{opacity:0;clip-path:inset(0 100% 0 0)}to{opacity:1;clip-path:inset(0)}}
+@media(prefers-reduced-motion:no-preference){
+ #bloom,#atmosphere,#ornaments{animation:treeLight 1.05s cubic-bezier(.23,.53,.38,1) both}
+ header .mark{animation:firstStar .58s both}header div{animation:unfold .62s .12s both}
+ .bar,#cardActions button,#sound{animation:rise .46s .24s backwards}
+ #openLibrary{animation-delay:.34s}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after,dialog::backdrop{transition:none!important;animation:none!important}}

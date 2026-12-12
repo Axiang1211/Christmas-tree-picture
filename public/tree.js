@@ -242,9 +242,27 @@ function paintHalos(cy,sy,cp,sp){
   node.setAttribute('opacity',(core?.58:top?.45:Math.max(0,d/Math.max(1,Math.hypot(x,z)))*.75)*(.48+.52*pulse));
  }
 }
+let camera=null,spin=auto?1:0,zoomGoal=1;
+function cameraTo(angle,tilt,size,duration=310){
+ zoomGoal=clamp(size,.42,8);
+ const delta=Math.atan2(Math.sin(angle-yaw),Math.cos(angle-yaw));
+ camera={start:performance.now(),duration,from:yaw,delta,tilt:pitch,dy:tilt-pitch,z:zoom};
+ if(reduced.matches){yaw+=delta;pitch=tilt;magnify(zoomGoal);camera=null}
+}
+function haltCamera(){camera=null;zoomGoal=zoom}
+function moveCamera(now,dt){
+ const hold=!!document.querySelector('dialog[open]')||window.hangingCard;
+ const target=auto&&!pointers.size&&!hold?1:0;
+ spin=reduced.matches||hold?target:spin+(target-spin)*(1-Math.exp(-dt*12));
+ if(camera){
+  const m=camera,f=clamp((now-m.start)/m.duration,0,1),u=1-(1-f)**3;
+  yaw=m.from+m.delta*u;pitch=m.tilt+m.dy*u;magnify(m.z+(zoomGoal-m.z)*u);
+  if(f===1)camera=null;
+ }else yaw+=dt*.093*spin;
+}
 function draw(now){
  const dt=lastTime?Math.min(.08,(now-lastTime)/1000):0;lastTime=now;time+=dt;
- if(auto&&!pointers.size)yaw+=dt*.093;
+ if(!window.renderingMovie)moveCamera(now,dt);
  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
  paint(cy,sy,cp,sp);
  const bw=Math.max(1,Math.round(W/3)),bh=Math.max(1,Math.round(H/3));
@@ -261,16 +279,20 @@ function frame(now){if(!window.renderingMovie && now-lastTime>=1000/(software?20
 const minus=document.getElementById('minus'),plus=document.getElementById('plus'),autoBtn=document.getElementById('auto');
 function updateAuto(){autoBtn.setAttribute('aria-pressed',String(auto));autoBtn.innerHTML='<svg viewBox="0 0 20 20" aria-hidden="true">'+(auto?'<path d="M7 4v12m6-12v12"/>':'<path d="m6 3 10 7-10 7Z"/>')+'</svg><span>'+(auto?'暫停旋轉':'自動旋轉')+'</span>'}
 function magnify(v){zoom=clamp(v,.42,8);minus.disabled=zoom<=.42;plus.disabled=zoom>=8}
-function orbit(x,y){yaw+=x;pitch=clamp(pitch+y,-1.48,1.48)}
-function resetView(){yaw=.12;pitch=.075;magnify(1);auto=!reduced.matches;updateAuto()}
-minus.onclick=()=>magnify(zoom/1.2);plus.onclick=()=>magnify(zoom*1.2);document.getElementById('reset').onclick=resetView;
+function orbit(x,y){haltCamera();yaw+=x;pitch=clamp(pitch+y,-1.48,1.48)}
+function resetView(){cameraTo(.12,.075,1,630);auto=!reduced.matches;updateAuto()}
+function zoomBy(k,duration=270){cameraTo(yaw,pitch,zoomGoal*k,duration)}
+minus.onclick=()=>zoomBy(1/1.2);plus.onclick=()=>zoomBy(1.2);document.getElementById('reset').onclick=resetView;
 autoBtn.onclick=()=>{auto=!auto;updateAuto()};
-scene.addEventListener('wheel',e=>{e.preventDefault();magnify(zoom*Math.exp(-clamp(e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?H:1),-240,240)*.0017))},{passive:false});
-scene.onpointerdown=e=>{if(e.button!==0)return;scene.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY])};
+scene.addEventListener('wheel',e=>{e.preventDefault();zoomBy(Math.exp(-clamp(e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?H:1),-240,240)*.0017),175)},{passive:false});
+scene.onpointerdown=e=>{if(e.button!==0)return;haltCamera();scene.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY])};
 function gap(){const [a,b]=pointers.values();return Math.hypot(a[0]-b[0],a[1]-b[1])}
 scene.onpointermove=e=>{const p=pointers.get(e.pointerId);if(!p)return;const d=pointers.size===2?gap():0;pointers.set(e.pointerId,[e.clientX,e.clientY]);if(pointers.size===1)orbit((p[0]-e.clientX)*.008,(e.clientY-p[1])*.007);else if(pointers.size===2&&d>1)magnify(zoom*gap()/d)};
-scene.onpointerup=scene.onpointercancel=scene.onlostpointercapture=e=>pointers.delete(e.pointerId);
-scene.onkeydown=e=>{switch(e.key){case 'ArrowLeft':orbit(-.12,0);break;case 'ArrowRight':orbit(.12,0);break;case 'ArrowUp':orbit(0,.1);break;case 'ArrowDown':orbit(0,-.1);break;case '+':case '=':magnify(zoom*1.15);break;case '-':magnify(zoom/1.15);break;case 'Home':resetView();break;default:return}e.preventDefault()};
+scene.onpointerup=scene.onpointercancel=scene.onlostpointercapture=e=>{if(pointers.delete(e.pointerId))zoomGoal=zoom};
+scene.onkeydown=e=>{switch(e.key){case 'ArrowLeft':case 'ArrowRight':case 'ArrowUp':case 'ArrowDown':{
+ const x=e.key==='ArrowLeft'?-.12:e.key==='ArrowRight'?.12:0,y=e.key==='ArrowUp'?.1:e.key==='ArrowDown'?-.1:0;
+ cameraTo((camera?camera.from+camera.delta:yaw)+x,clamp((camera?camera.tilt+camera.dy:pitch)+y,-1.48,1.48),zoomGoal,190);break}
+ case '+':case '=':zoomBy(1.15);break;case '-':zoomBy(1/1.15);break;case 'Home':resetView();break;default:return}e.preventDefault()};
 // The embedded carol plays offline. Browsers with an autoplay gate retry on interaction.
 const carol=document.getElementById('carol'),sound=document.getElementById('sound');
 let quiet=false;
