@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070e21">
+<title>星夜聖誕 · Starlit Noël</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#070e21;color:#fcf2d5;font-family:"Instrument Sans","PingFang TC","Microsoft JhengHei",sans-serif}
+main{position:relative;height:100%;height:100dvh;isolation:isolate}
+header{position:absolute;top:max(22px,env(safe-area-inset-top));left:clamp(20px,4vw,64px);display:flex;gap:13px;align-items:center;pointer-events:none;text-shadow:0 2px 12px #040813}header .mark{width:32px;height:40px;fill:#f4d899}h1{font-family:"Baskervville",Georgia,"Songti TC","PMingLiU",serif;font-weight:400;font-size:clamp(20px,2vw,29px);letter-spacing:.16em;margin:0}header small{font:italic 13px Georgia,serif;letter-spacing:.08em;color:#dac99f}
+.tools{position:absolute;bottom:max(17px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap}.tools p{margin:0 0 10px;font-size:12px;letter-spacing:.08em;color:#ccd2dc;text-shadow:0 1px 5px #000}.bar{display:inline-flex;align-items:center;padding:4px 7px;border:1px solid #c4ab754d;border-radius:40px;background:#0d1729e8;box-shadow:0 6px 24px #0005}.bar i{width:1px;height:16px;background:#c4ab7540;margin:0 4px}button{display:inline-grid;place-items:center;height:38px;min-width:40px;padding:0 9px;border:0;border-radius:30px;background:transparent;color:#f2deb0;cursor:pointer;font:inherit}button:hover,button:focus-visible{background:#ab946c2e}button:disabled{opacity:.32}button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}#auto{display:flex;gap:7px;font-size:13px}#auto svg{width:15px}.touch{display:none}@media(pointer:coarse){.touch{display:inline}.mouse{display:none}}@media(max-height:480px){header{top:10px}.tools{bottom:6px}.tools p{display:none}button{height:32px}}
+
+main{background:radial-gradient(ellipse at 54% 54%,#16464754,transparent 45%),radial-gradient(ellipse at 82% 33%,#2928466b,transparent 45%),radial-gradient(ellipse at 17% 70%,#23385370,transparent 50%),linear-gradient(#050b1b,#101d34 60%,#0a1426)}
+#scene{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline:0;user-select:none}
+#scene:active{cursor:grabbing}#scene:focus-visible{outline:1px solid #c1a566;outline-offset:-4px}
+#sound{position:absolute;top:max(26px,env(safe-area-inset-top));right:clamp(16px,4vw,64px);display:flex;align-items:center;gap:9px;border:1px solid #ddc99d45;background:#10192cc9;padding:0 13px;font:italic 15px Georgia,serif;color:#f5e6be}
+#sound[aria-pressed="false"]{color:#a8a9b3}#sound svg .slash{display:none}#sound[aria-pressed="false"] .slash{display:block}
+header,.tools,#sound{z-index:1}@media(max-height:480px){#sound{top:9px}}
+
+#tree,#atmosphere{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#atmosphere{overflow:hidden}#tree{opacity:0}#bloom{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;mix-blend-mode:screen;filter:saturate(1.09)}</style><link rel=stylesheet href=cards.css>
+<main>
+<svg id="scene" tabindex="0" role="img" aria-label="粒子聖誕樹。拖曳或按方向鍵旋轉，加減鍵縮放。" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <radialGradient id="aureole"><stop stop-color="#fff8d5" stop-opacity=".9"/><stop offset=".18" stop-color="#ffdc89" stop-opacity=".55"/><stop offset=".52" stop-color="#ffba71" stop-opacity=".15"/><stop offset="1" stop-color="#ffc173" stop-opacity="0"/></radialGradient>
+ <radialGradient id="pearl" cx=".38" cy=".34" r=".68"><stop stop-color="#fffbe2"/><stop offset=".46" stop-color="#ffe4a1"/><stop offset=".84" stop-color="#efb867"/><stop offset="1" stop-color="#efb867" stop-opacity=".22"/></radialGradient>
+</defs><g id="firmament"></g></svg><canvas id="tree" aria-hidden="true"></canvas><canvas id="bloom" aria-hidden="true"></canvas><svg id="atmosphere" aria-hidden="true"></svg>
+<header><svg class="mark" viewBox="0 0 32 40" aria-hidden="true"><path d="M15 2c1.8 12 4 15 14 18-10 2-12.2 5-14 18C13 25 11 22 1 20 11 17 13 14 15 2Z"/><path d="m27 2 1.2 4.2L32 7.5l-3.8 1.3L27 13l-1.2-4.2L22 7.5l3.8-1.3Z"/></svg><div><h1>星夜聖誕</h1><small>Starlit Noël</small></div></header>
+<div class="tools"><p><span class="mouse">拖曳旋轉 · 滾輪縮放</span><span class="touch">單指旋轉 · 雙指縮放</span></p>
+<div class="bar" role="group" aria-label="觀景控制">
+<button id="minus" aria-label="縮小" title="縮小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+<button id="plus" aria-label="放大" title="放大"><svg viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></svg></button><i></i>
+<button id="auto" aria-pressed="true"></button><i></i>
+<button id="reset" aria-label="重設視角" title="重設視角"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 .8 6M4 4v6h6"/></svg></button></div></div>
+<button id="sound" type="button" aria-label="關閉音樂" title="關閉音樂" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16V5l11-2v11M9 8l11-2"/><ellipse cx="6.2" cy="17.3" rx="2.8" ry="2"/><ellipse cx="17.2" cy="15.3" rx="2.8" ry="2"/><path class="slash" d="M3 2l18 19"/></svg>Jingle Bells</button><audio id="carol" autoplay loop preload="auto" src="jingle-bells.m4a"></audio>
+<canvas id="ornaments" aria-hidden="true"></canvas>
+<nav id="cardActions" aria-label="吊飾"><button class="primary" id="createCard">＋ 掛上祝福</button><button id="openLibrary">吊飾簿</button></nav>
+<div id="placement" hidden>拖曳轉動樹，點選金色掛點 <button id="placeDone">使用選定位置</button></div><div id="toast" hidden role="status"></div>
+<dialog id="editor"><div class="dhead"><h2>製作吊飾</h2><button data-close aria-label="關閉">×</button></div>
+<canvas id="sample" width="640" height="220" aria-label="卡面預覽"></canvas>
+<label class="field">照片或 3D Cards 卡片<input id="upload" type="file" accept="image/jpeg,image/png,image/webp,.3dcard,.holocard.json"></label>
+<label class="field">標題<input id="cardTitle" maxlength="40" placeholder="給你的一顆星"></label>
+<label class="field">祝福<textarea id="greeting" maxlength="140" rows="2" placeholder="寫下想送出的祝福"></textarea></label>
+<div class="inline"><label class="field">特效<select id="effect"><option value="glow">微光</option><option value="rainbow">淡彩虹反光</option><option value="none">無特效</option></select></label><button id="pickBranch" class="action">選擇樹枝</button><span id="branchLabel"></span></div>
+<fieldset id="privacy"><legend>可見範圍</legend><label><input type="radio" name="scope" value="private" checked> 私人</label><label><input type="radio" name="scope" value="pending"> 申請公開</label></fieldset>
+<p id="draftHint"></p><div class="notice" id="editorError" role="status"></div><div class="cmds"><button id="saveCard" class="action primary">掛上吊飾</button></div></dialog>
+<dialog id="collection"><div class="dhead"><h2>吊飾簿</h2><button data-close aria-label="關閉">×</button></div><div class="inline"><label>檢視 <select id="scopeList"><option value="mine">我的吊飾</option><option value="public">公共樹</option></select></label><button id="account" class="action">帳號</button></div><p id="listHint"></p><div id="list"></div></dialog>
+<dialog id="loginBox"><div class="dhead"><h2>帳號</h2><button data-close aria-label="關閉">×</button></div><p id="loginHint"></p><div id="googleBtn"></div><button id="signout" class="action" hidden>登出</button></dialog>
+<dialog id="detail"><div class="dhead"><h2 id="detailTitle">聖誕祝福</h2><button data-close aria-label="關閉">×</button></div><canvas id="inspectArt" width="580" height="370"></canvas><p class="copy" id="detailMessage"></p><p id="detailState"></p><div class="cmds" id="detailButtons"></div><div class="notice" id="detailError" role="status"></div></dialog>
+<dialog id="movieBox"><div class="dhead"><h2>聖誕影片</h2><button id="stopMovie" aria-label="關閉或取消">×</button></div><p id="movieText" role="status"></p><progress id="movieProgress" max="1" value="0"></progress><div id="movieResult" hidden><video id="moviePlayer" controls playsinline></video><div class="cmds"><a id="movieLink" download="Starlit-Noel.mp4">下載 MP4</a><button class="action" id="shareMovie">分享影片</button></div></div></dialog>
+</main>
+<script src=tree.js></script><script src=movie.js></script><script src=cards.js></script></html>

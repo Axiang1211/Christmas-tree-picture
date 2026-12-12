@@ -1,0 +1,28 @@
+{
+  "name": "christmas-tree-picture",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-01-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*"
+    ]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "christmas-tree-picture-db"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "PHOTOS",
+      "bucket_name": "christmas-tree-picture-media"
+    }
+  ],
+  "keep_vars": true,
+  "vars": {
+    "GOOGLE_CLIENT_ID": "210055593962-3ajro5cogq75030114aqmh737itftgcl.apps.googleusercontent.com"
+  }
+}
