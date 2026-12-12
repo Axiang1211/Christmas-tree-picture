@@ -46,7 +46,7 @@ function view(c,me){
  return {id:c.id,title:c.title,message:c.message,effect:c.effect,slot:c.slot,status:c.status,rev:c.rev,mine,note:mine||me?.admin?c.note:'',image:c.asset?'/api/image/'+c.id+'?v='+c.rev:''};
 }
 function fields(b){
- must(b&&typeof b.title==='string'&&b.title.trim().length<=40&&typeof b.message==='string'&&b.message.trim().length<=140&&['none','glow','rainbow'].includes(b.effect)&&Number.isInteger(b.slot)&&b.slot>=0&&b.slot<120&&['private','pending'].includes(b.status),400,'吊飾設定有誤。');
+ must(b&&typeof b.title==='string'&&b.title.trim().length<=40&&typeof b.message==='string'&&b.message.trim().length<=140&&['none','glow','rainbow'].includes(b.effect)&&Number.isInteger(b.slot)&&b.slot>=0&&b.slot<225&&['private','pending'].includes(b.status),400,'吊飾設定有誤。');
  return [b.title.trim(),b.message.trim(),b.effect,b.slot];
 }
 function jpeg(s){

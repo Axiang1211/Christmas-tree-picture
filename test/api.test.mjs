@@ -34,6 +34,10 @@ test('visitor, author, another member and moderator: full publication lifecycle'
   const id=crypto.randomUUID(),path='cards/'+id,photo='image/'+id;
   const c={title:'A star',message:'Merry Christmas',slot:2,effect:'glow',status:'private',rev:0,image:'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAACAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD8stS1K71jUbq/v7qa+vrqVp7i6uZDJLNIxLM7sSSzEkkk8kmiiiuXC/7vT9F+Rc/iZ//Z'};
   assert.equal((await request(path,'','PUT',c)).status,401);
+  const extra='cards/'+crypto.randomUUID();
+  assert.equal((await request(extra,author,'PUT',{...c,slot:225})).status,400);
+  assert.equal((await request(extra,author,'PUT',{...c,slot:224})).status,200);
+  assert.equal((await request(extra,author,'DELETE',{rev:1})).status,200);
   assert.equal((await request(path,author,'PUT',c)).status,200);
   assert.equal((await request(photo,other)).status,404);assert.equal((await request(photo,admin)).status,404);
   assert.equal((await request(photo,author)).status,200);

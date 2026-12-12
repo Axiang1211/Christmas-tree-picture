@@ -4,9 +4,11 @@ const $=id=>document.getElementById(id), all=q=>[...document.querySelectorAll(q)
 const dialogs=all('dialog'), editor=$('editor'),detail=$('detail'),collection=$('collection'),movieBox=$('movieBox');
 const statuses={draft:'本機草稿',private:'私人',pending:'待審核',approved:'已公開',removed:'已下架',rejected:'已退回'};
 const photos=new Map(), overlay=$('ornaments'),ink=overlay.getContext('2d');
-const slots=Array.from({length:120},(_,i)=>{
- const row=Math.floor(i/15),u=.058+row*.119,a=tau*((i%15)/15+row*.061),r=envelope(u)*1.06+4;
- return {x:Math.cos(a)*r,y:treeY(u),z:Math.sin(a)*r,a};
+// IDs 0–119 retain their original coordinates. Insert seven staggered rings between them.
+const slots=Array.from({length:225},(_,i)=>{
+ const row=i<120?Math.floor(i/15):Math.floor((i-120)/15)+.5;
+ const u=.058+row*.119,a=tau*((i%15)/15+row*.061),r=envelope(u)*1.06+4;
+ return {x:Math.cos(a)*r,y:treeY(u),z:Math.sin(a)*r,a,level:row*2+1};
 });
 let account={member:false,admin:false,clientId:''},online=false,shared=[],mine=[],local=[],reviews=[];
 let edit=null,seen=null,picking=false,fileBusy=false,saving=false,loading=0,dbPromise;
@@ -95,7 +97,7 @@ async function refresh(){
  }
  if(fx.top()===collection&&collection.open)await listCards();
 }
-const allCards=()=>[...new Map([...shared,...mine,...local].map(c=>[c.id,c])).values()];
+const allCards=()=>[...new Map([...shared,...mine,...local].filter(c=>slots[c.slot]).map(c=>[c.id,c])).values()];
 function loadPic(src){
  if(!src)return null;if(photos.has(src))return photos.get(src);
  const img=new Image();img.decoding='async';img.src=src;photos.set(src,img);return img;
@@ -230,7 +232,7 @@ function paintScene(){
    const u=closingPick?1-ease((performance.now()-closingPick.at)/210):amount;
    if(!u)return;
    ink.save();ink.globalAlpha=u;
-   const r=(i===edit.slot?9:5)*u;ink.beginPath();ink.arc(p.x,p.y,r,0,tau);ink.fillStyle=i===edit.slot?'#ffdf8e':'#2c2930';ink.fill();ink.strokeStyle='#f9d38b';ink.lineWidth=2;ink.stroke();ink.restore();if(picking)dots.push({...p,i})});
+   const r=(i===edit.slot?8:clamp(p.k*3.3,2.6,5))*u;ink.beginPath();ink.arc(p.x,p.y,r,0,tau);ink.fillStyle=i===edit.slot?'#ffdf8e':'#2c2930';ink.fill();ink.strokeStyle='#f9d38b';ink.lineWidth=1.5;ink.stroke();ink.restore();if(picking)dots.push({...p,i})});
   if(closingPick&&performance.now()-closingPick.at>=210)closingPick=null;
  }
  if(visibility>0)for(const {c:card,p} of cards.map(c=>({c,p:project(slots[c.slot])})).filter(item=>item.p.front).sort((a,b)=>a.p.depth-b.p.depth)){
@@ -245,7 +247,7 @@ function paintScene(){
   art(ink,card,-w/2,-h/2,w,h,time+yaw);ink.restore();
   if(alpha*blend>.25)front.push({...p,c:card,w,h});
  }
- paintFlight();
+ paintChoice(cards);paintFlight();
  if(editor.open&&edit)preview($('sample'),edit);
  if(detail.open&&seen)preview($('inspectArt'),seen);
 }
@@ -255,8 +257,10 @@ function preview(canvas,c){
  const img=loadPic(c.image),ratio=ready(img)?clamp(img.naturalWidth/img.naturalHeight,.52,1.65):.85;
  const hh=h*.82,ww=hh*ratio;art(g,c,(w-ww)/2,(h-hh)/2,ww,hh,time+yaw);
 }
-let tap;
-scene.addEventListener('pointerdown',e=>{if(tap)tap.moved=true;else tap={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false}});
+let tap,hover=null,choice=null,lastChoice=-1;
+scene.addEventListener('pointerdown',e=>{hover=null;if(e.button!==0||choice)return;if(tap)tap.moved=true;else tap={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false}});
+scene.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&!e.buttons)hover={x:e.clientX,y:e.clientY}});
+scene.addEventListener('pointerleave',()=>{hover=null;scene.style.cursor=''});
 scene.addEventListener('pointermove',e=>{if(tap&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>7)tap.moved=true});
 scene.addEventListener('pointercancel',()=>tap=null);
 scene.addEventListener('pointerup',e=>{
@@ -264,16 +268,68 @@ scene.addEventListener('pointerup',e=>{
  const box=scene.getBoundingClientRect(),x=e.clientX-box.left,y=e.clientY-box.top;
  if(picking){const found=dots.map(p=>({...p,dist:Math.hypot(x-p.x,y-p.y)})).sort((u,v)=>u.dist-v.dist)[0];
   if(found?.dist<=24){edit.slot=found.i;finishPick()}return}
- const hit=[...front].reverse().find(p=>hitsCard(p,x,y));if(hit){haltCamera();inspect(hit.c,hit)}
+ const hit=[...front].reverse().find(p=>hitsCard(p,x,y));if(hit){haltCamera();inspect(hit.c,hit);return}
+ const target=nearbySlot(x,y,allCards());
+ if(target)choose(target.i,{x,y,w:16},false);
 });
 function freeSlot(){
- const used=new Set(allCards().map(c=>c.slot));let best=-1,distance=Infinity;
- slots.forEach((s,i)=>{const p=project(s),d=Math.hypot(p.x-W/2,p.y-H*.50);if(p.front&&!used.has(i)&&d<distance){best=i;distance=d}});
- return best>=0?best:slots.findIndex((_,i)=>!used.has(i));
+ const used=new Set(allCards().map(c=>c.slot)),free=[];
+ slots.forEach((s,i)=>{if(!used.has(i)&&i!==lastChoice)free.push(i)});
+ if(!free.length)return lastChoice>=0&&!used.has(lastChoice)?lastChoice:-1;
+ return free[Math.floor(Math.random()*free.length)];
 }
-function branchLabel(){return '第 '+(Math.floor(edit.slot/15)+1)+' 層 · '+(edit.slot%15+1)+' 號'}
-function form(c=null,from=$('createCard')){
- const slot=c?.slot??freeSlot();if(slot<0){tell('這棵樹的掛點已滿。');return}
+function nearbySlot(x,y,cards){
+ const used=new Set(cards.map(c=>c.slot));
+ let best=null,min=Infinity;
+ for(let i=0;i<slots.length;i++){
+  const p=project(slots[i]);if(!p.front)continue;
+  const d=Math.hypot(x-p.x,y-p.y);
+  if(used.has(i)){if(d<clamp(p.k*7,10,38))return null;continue}
+  if(d<min&&d<clamp(p.k*30,14,92)){best={...p,i};min=d}
+ }
+ return best;
+}
+function choose(i,source,random){
+ if(choice||flight||fx.top()||picking)return;
+ if(i<0){tell('這棵樹的掛點已滿。');return}
+ lastChoice=i;hover=null;scene.style.cursor='';haltCamera();
+ const ms=reduced.matches?0:random?820:310;
+ choice={i,source,at:performance.now(),ms};window.hangingCard=true;main.dataset.flight='';
+ $('cardActions').inert=true;
+ if(random)cameraTo(Math.PI/2-slots[i].a,.075,1.04,570);
+ choice.timer=setTimeout(()=>{
+  const p=project(slots[i]);stopChoice();
+  if(allCards().some(c=>c.slot===i)){tell('這個位置剛被選走了，請再選一次。');return}
+  form(null,{...p,w:22},i);
+ },ms);
+}
+function stopChoice(){
+ clearTimeout(choice.timer);choice=null;window.hangingCard=false;delete main.dataset.flight;$('cardActions').inert=false;
+}
+function paintChoice(cards){
+ if(!choice&&(!hover||picking||flight||fx.top()))return;
+ if(!choice&&front.some(p=>hitsCard(p,hover.x,hover.y))){scene.style.cursor='pointer';return}
+ const p=choice?project(slots[choice.i]):nearbySlot(hover.x,hover.y,cards);
+ if(!choice)scene.style.cursor=p?'pointer':'';
+ if(!p)return;
+ const t=choice?ease((performance.now()-choice.at)/Math.max(1,choice.ms*.76)):1;
+ const a=choice?.source||p;
+ const path=f=>[a.x+(p.x-a.x)*f,a.y+(p.y-a.y)*f-Math.sin(f*Math.PI)*Math.min(82,Math.abs(a.y-p.y)*.3)];
+ const [x,y]=path(t);
+ ink.save();
+ if(choice){
+  for(let j=1;j<14;j++){
+   const [tx,ty]=path(Math.max(0,t-j*.016));ink.globalAlpha=(1-j/14)*Math.sin(t*Math.PI);
+   ink.fillStyle='#ffe3a2';ink.beginPath();ink.arc(tx,ty,2.5-j*.15,0,tau);ink.fill();
+  }
+  ink.globalAlpha=1;ornamentLight(ink,x,y,32,1,choice.i,time);
+ }
+ ink.translate(x,y);const r=choice?5+t*9:10;
+ ink.beginPath();ink.arc(0,0,r,0,tau);ink.fillStyle='#102239cd';ink.fill();ink.strokeStyle='#ffe4a2';ink.lineWidth=1.6;ink.stroke();
+ ink.beginPath();ink.moveTo(-r*.48,0);ink.lineTo(r*.48,0);ink.moveTo(0,-r*.48);ink.lineTo(0,r*.48);ink.stroke();ink.restore();
+}
+function branchLabel(){return '第 '+slots[edit.slot].level+' 層 · '+(edit.slot%15+1)+' 號'}
+function form(c=null,from=$('createCard'),slot=c?.slot){
  edit=c?{...c}:{id:crypto.randomUUID(),slot,title:'',message:'',effect:'glow',image:'',status:'draft',rev:0,mine:true};
  $('upload').value='';$('cardTitle').value=edit.title;$('greeting').value=edit.message;$('effect').value=edit.effect;
  $('branchLabel').textContent=branchLabel();$('privacy').hidden=!account.member;
@@ -282,7 +338,7 @@ function form(c=null,from=$('createCard')){
  document.querySelector('input[name=scope][value="'+priv+'"]').checked=true;
  $('editorError').textContent='';editorHome=c?fx.center(from):null;show(editor,from,editorHome||$('createCard'));preview($('sample'),edit);
 }
-$('createCard').onclick=()=>form();
+$('createCard').onclick=()=>choose(freeSlot(),fx.center($('createCard')),true);
 $('pickBranch').onclick=()=>{
  pickOrigin=fx.center($('pickBranch'));picking=true;closingPick=null;pickTime=performance.now();
  fx.shrink(editor,pickOrigin,190);
@@ -305,6 +361,7 @@ function finishPick(){
 $('placeDone').onclick=finishPick;
 document.addEventListener('keydown',e=>{
  if(e.key!=='Escape'||e.defaultPrevented||e.isComposing)return;
+ if(choice){e.preventDefault();stopChoice();haltCamera();return}
  if(!picking&&!fx.top()&&!$('decision').open)return;
  e.preventDefault();
  if(e.repeat)return;
