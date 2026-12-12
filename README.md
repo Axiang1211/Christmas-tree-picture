@@ -1,5 +1,11 @@
 # 星夜聖誕 · Starlit Noël
 
+[開啟星夜聖誕](https://christmas.app.dreamsworld.top/) · 短網址 https://christmas.dreamsworld.top/ 會自動轉到主站。
+
+兩個網域都綁定同一個 Worker。短網址會以 HTTP 308 保留路徑和查詢參數。Google 登入使用主站網址。訪客草稿和登入狀態依網站來源分開保存。
+
+全樹視角和更遠處會隱藏照片，放大後照片逐漸顯現。卡面沿著樹身轉向，在側面變窄，背面不可見。也可直接在吊飾簿開啟作品。
+
 在星空下旋轉粒子聖誕樹，選一根樹枝，掛上自己的照片與祝福。支援滑鼠、觸控、Google 帳號、管理員審核及本機 MP4 匯出。
 
 [部署到 Cloudflare Workers](https://deploy.workers.cloudflare.com/?url=https://github.com/Axiang1211/Christmas-tree-picture)

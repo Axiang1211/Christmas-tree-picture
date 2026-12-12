@@ -59,10 +59,16 @@ function loadPic(src){
  const img=new Image();img.decoding='async';img.src=src;photos.set(src,img);return img;
 }
 function ready(img){return img?.complete&&img.naturalWidth>0}
+function ease(x){x=clamp(x,0,1);return x*x*(3-2*x)}
 function project(s){
  const c=Math.cos(yaw),h=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),d=s.x*h+s.z*c;
- const depth=d*cp+s.y*sp,k=sceneScale*zoom/(1-depth*.001);
- return {x:centerX+(s.x*c-s.z*h)*k,y:centerY-(s.y*cp-d*sp)*k,k,depth,front:d>-.10*Math.hypot(s.x,s.z)};
+ const depth=d*cp+s.y*sp,scale=1/(1-depth*.001),k=sceneScale*zoom*scale;
+ const x=s.x*c-s.z*h,y=d*sp-s.y*cp;
+ // Project the branch tangent and the tree's downward axis through the same camera.
+ const side=Math.cos(s.a+yaw),u=x*scale*.001,v=y*scale*.001;
+ const xx=Math.sin(s.a+yaw)-u*side*cp,xy=-side*(sp+v*cp);
+ const yx=-u*sp,yy=cp-v*sp,face=xx*yy-xy*yx;
+ return {x:centerX+x*k,y:centerY+y*k,k,depth,xx,xy,yx,yy,face,front:face>.02};
 }
 function rounded(g,x,y,w,h,r){g.beginPath();g.roundRect(x,y,w,h,r)}
 function art(g,c,x,y,w,h,t){
@@ -84,19 +90,33 @@ function art(g,c,x,y,w,h,t){
  g.restore();g.save();rounded(g,x,y,w,h,r);g.strokeStyle=c.effect==='glow'?'rgba(255,223,156,'+(.7+.25*Math.sin(t*1.6))+')':'#d5bb85';
  if(c.effect==='glow'){g.shadowBlur=Math.min(12,w*.10);g.shadowColor='#ffd591'}g.lineWidth=frame;g.stroke();g.restore();
 }
+function orient(g,p,x,y,flatten=0){
+ const m=1-flatten;
+ g.transform(flatten+p.xx*m,p.xy*m,p.yx*m,flatten+p.yy*m,x,y);
+}
+function hitsCard(p,x,y){
+ const dx=x-p.x,dy=y-p.y;
+ const u=(p.yy*dx-p.yx*dy)/p.face,v=(p.xx*dy-p.xy*dx)/p.face;
+ return Math.abs(u)<=p.w/2+5&&Math.abs(v)<=p.h/2+5;
+}
 function paintScene(){
  const factor=Math.min(2,devicePixelRatio||1);if(overlay.width!==Math.round(W*factor)||overlay.height!==Math.round(H*factor)){overlay.width=Math.round(W*factor);overlay.height=Math.round(H*factor)}
  ink.setTransform(factor,0,0,factor,0,0);ink.clearRect(0,0,W,H);front=[];dots=[];
- const occupied=new Set(allCards().filter(c=>c.id!==edit?.id).map(c=>c.slot));
+ const cards=allCards(),visibility=ease((zoom-1)/.32);
+ const hint=cards.length>0&&zoom<=1&&!picking;
+ if($('viewHint').hidden!==hint){$('viewHint').hidden=hint;$('zoomHint').hidden=!hint}
  if(picking){
+  const occupied=new Set(cards.filter(c=>c.id!==edit?.id).map(c=>c.slot));
   slots.forEach((s,i)=>{const p=project(s);if(!p.front||occupied.has(i))return;
    const r=i===edit.slot?9:5;ink.beginPath();ink.arc(p.x,p.y,r,0,tau);ink.fillStyle=i===edit.slot?'#ffdf8e':'#2c2930';ink.fill();ink.strokeStyle='#f9d38b';ink.lineWidth=2;ink.stroke();dots.push({...p,i})});
  }
- for(const c of allCards().map(c=>({c,p:project(slots[c.slot])})).filter(item=>item.p.front).sort((a,b)=>a.p.depth-b.p.depth)){
-  const {p,c:card}=c,w=clamp(p.k*14,12,72),h=w*1.18;
-  ink.strokeStyle='#d4b57acc';ink.lineWidth=1;ink.beginPath();ink.moveTo(p.x,p.y-h*.67);ink.lineTo(p.x,p.y-h*.48);ink.stroke();
-  art(ink,card,p.x-w/2,p.y-h/2,w,h,time+yaw);
-  front.push({c:card,x:p.x,y:p.y,w:Math.max(25,w),h:Math.max(25,h)});
+ if(visibility>0)for(const {c:card,p} of cards.map(c=>({c,p:project(slots[c.slot])})).filter(item=>item.p.front).sort((a,b)=>a.p.depth-b.p.depth)){
+  const w=p.k*14,h=w*1.18,alpha=visibility*ease((p.face-.02)/.20);
+  if(p.x<-w||p.x>W+w||p.y<-h||p.y>H+h)continue;
+  ink.save();ink.globalAlpha=alpha;orient(ink,p,p.x,p.y);
+  ink.strokeStyle='#d4b57acc';ink.lineWidth=1;ink.beginPath();ink.moveTo(0,-h*.67);ink.lineTo(0,-h*.48);ink.stroke();
+  art(ink,card,-w/2,-h/2,w,h,time+yaw);ink.restore();
+  if(alpha>.12)front.push({...p,c:card,w,h});
  }
  if(editor.open&&edit)preview($('sample'),edit);
  if(detail.open&&seen)preview($('inspectArt'),seen);
@@ -116,7 +136,7 @@ scene.addEventListener('pointerup',e=>{
  const box=scene.getBoundingClientRect(),x=e.clientX-box.left,y=e.clientY-box.top;
  if(picking){const found=dots.map(p=>({...p,dist:Math.hypot(x-p.x,y-p.y)})).sort((u,v)=>u.dist-v.dist)[0];
   if(found?.dist<=24){edit.slot=found.i;finishPick()}return}
- const hit=[...front].reverse().find(p=>Math.abs(p.x-x)<=p.w/2&&Math.abs(p.y-y)<=p.h/2);if(hit)inspect(hit.c);
+ const hit=[...front].reverse().find(p=>hitsCard(p,x,y));if(hit)inspect(hit.c);
 });
 function freeSlot(){
  const used=new Set(allCards().map(c=>c.slot));let best=-1,distance=Infinity;
@@ -251,7 +271,10 @@ function movieFrame(g,w,h,t,c,startYaw){
  const img=loadPic(c.image),aspect=ready(img)?clamp(img.naturalWidth/img.naturalHeight,.62,1.55):.83;
  const largeW=Math.min(410,365*aspect),cw=25+(largeW-25)*reveal,ch=cw/aspect;
  const ax=(p.x*k+tx)*(1-reveal)+bw/2*reveal,ay=(p.y*k+ty)*(1-reveal)+bh*.365*reveal;
- if(p.front||reveal)art(g,c,ax-cw/2,ay-ch/2,cw,ch,t);
+ if(p.front||reveal){
+  g.save();g.globalAlpha=smooth((t-2.9)/1.5);orient(g,p,ax,ay,reveal);
+  art(g,c,-cw/2,-ch/2,cw,ch,t);g.restore();
+ }
  if(reveal){g.globalAlpha=reveal;g.fillStyle='#ffe4aa';
   const bottom=writeLines(g,c.title||'星夜聖誕',bw/2,590,510,'28px serif',34);
   g.fillStyle='#fbf1e0';writeLines(g,c.message.replace(/\s+/g,' '),bw/2,bottom+12,505,'20px sans-serif',26)}

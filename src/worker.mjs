@@ -57,6 +57,10 @@ function jpeg(s){
 }
 export default {async fetch(req,env){
  const url=new URL(req.url),path=url.pathname,db=env.DB;
+ if(url.hostname==='christmas.dreamsworld.top'){
+  url.protocol='https:';url.host='christmas.app.dreamsworld.top';url.port='';
+  return Response.redirect(url.href,308);
+ }
  if(!path.startsWith('/api/'))return env.ASSETS.fetch(req);
  try{
   must(db,503,'共用樹尚未連接雲端儲存。');

@@ -5,6 +5,14 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash,generateKeyPairSync,sign} from 'node:crypto';
 import {localServer} from '../scripts/local.mjs';
+import worker from '../src/worker.mjs';
+test('short domain redirects before serving assets and preserves path and query',async()=>{
+ for(const path of ['/','/cards/42?from=tree&lang=zh','/api/me','//another.example/test']){
+  const response=await worker.fetch(new Request('https://christmas.dreamsworld.top'+path),{});
+  assert.equal(response.status,308);
+  assert.equal(response.headers.get('location'),'https://christmas.app.dreamsworld.top'+path);
+ }
+});
 test('visitor, author, another member and moderator: full publication lifecycle',async()=>{
  const root=await mkdtemp(join(tmpdir(),'noel-test-')),adminEmail='reviewer@example.test',client='test.apps.googleusercontent.com';
  const srv=await localServer({port:0,directory:root,vars:{GOOGLE_CLIENT_ID:client,ADMIN_EMAIL_SHA256:createHash('sha256').update(adminEmail).digest('hex')}});
