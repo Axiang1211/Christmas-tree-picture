@@ -60,6 +60,29 @@ function loadPic(src){
 }
 function ready(img){return img?.complete&&img.naturalWidth>0}
 function ease(x){x=clamp(x,0,1);return x*x*(3-2*x)}
+// At the full-tree view only the light is visible. Keep the core soft on small screens.
+function ornamentLight(g,x,y,w,alpha,slot,t){
+ if(alpha<=0)return;
+ const pulse=reduced.matches?1:.92+.08*Math.sin(t*2.3+slot*2.4);
+ const r=clamp(w*.84,10,32)*pulse;
+ g.save();g.globalCompositeOperation='lighter';g.globalAlpha=alpha*pulse;
+ const glow=g.createRadialGradient(x,y,0,x,y,r);
+ glow.addColorStop(0,'#fff9dfec');
+ glow.addColorStop(.105,'#fff1c4ce');
+ glow.addColorStop(.24,'#ffda8c75');
+ glow.addColorStop(.46,'#ffc46d33');
+ glow.addColorStop(.74,'#ffb4540e');
+ glow.addColorStop(1,'#ffae4600');
+ g.fillStyle=glow;g.fillRect(x-r,y-r,2*r,2*r);g.restore();
+}
+const firstReady=new WeakMap();
+function photoBlend(card,amount){
+ if(!card.image||amount<=0)return amount;
+ const img=loadPic(card.image);
+ if(!ready(img))return img.complete?amount:0;
+ if(!firstReady.has(img))firstReady.set(img,time);
+ return amount*ease((time-firstReady.get(img))/.22);
+}
 function project(s){
  const c=Math.cos(yaw),h=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),d=s.x*h+s.z*c;
  const depth=d*cp+s.y*sp,scale=1/(1-depth*.001),k=sceneScale*zoom*scale;
@@ -102,8 +125,8 @@ function hitsCard(p,x,y){
 function paintScene(){
  const factor=Math.min(2,devicePixelRatio||1);if(overlay.width!==Math.round(W*factor)||overlay.height!==Math.round(H*factor)){overlay.width=Math.round(W*factor);overlay.height=Math.round(H*factor)}
  ink.setTransform(factor,0,0,factor,0,0);ink.clearRect(0,0,W,H);front=[];dots=[];
- const cards=allCards(),visibility=ease((zoom-1)/.32);
- const hint=cards.length>0&&zoom<=1&&!picking;
+ const cards=allCards(),visibility=ease((zoom-.73)/.27),photo=ease((zoom-1.23)/.45);
+ const hint=cards.length>0&&photo<.5&&!picking;
  if($('viewHint').hidden!==hint){$('viewHint').hidden=hint;$('zoomHint').hidden=!hint}
  if(picking){
   const occupied=new Set(cards.filter(c=>c.id!==edit?.id).map(c=>c.slot));
@@ -113,10 +136,13 @@ function paintScene(){
  if(visibility>0)for(const {c:card,p} of cards.map(c=>({c,p:project(slots[c.slot])})).filter(item=>item.p.front).sort((a,b)=>a.p.depth-b.p.depth)){
   const w=p.k*14,h=w*1.18,alpha=visibility*ease((p.face-.02)/.20);
   if(p.x<-w||p.x>W+w||p.y<-h||p.y>H+h)continue;
-  ink.save();ink.globalAlpha=alpha;orient(ink,p,p.x,p.y);
+  const blend=photoBlend(card,photo);
+  ornamentLight(ink,p.x,p.y,w,alpha*(1-blend),card.slot,time);
+  if(!blend)continue;
+  ink.save();ink.globalAlpha=alpha*blend;orient(ink,p,p.x,p.y);
   ink.strokeStyle='#d4b57acc';ink.lineWidth=1;ink.beginPath();ink.moveTo(0,-h*.67);ink.lineTo(0,-h*.48);ink.stroke();
   art(ink,card,-w/2,-h/2,w,h,time+yaw);ink.restore();
-  if(alpha>.12)front.push({...p,c:card,w,h});
+  if(alpha*blend>.25)front.push({...p,c:card,w,h});
  }
  if(editor.open&&edit)preview($('sample'),edit);
  if(detail.open&&seen)preview($('inspectArt'),seen);
@@ -272,8 +298,12 @@ function movieFrame(g,w,h,t,c,startYaw){
  const largeW=Math.min(410,365*aspect),cw=25+(largeW-25)*reveal,ch=cw/aspect;
  const ax=(p.x*k+tx)*(1-reveal)+bw/2*reveal,ay=(p.y*k+ty)*(1-reveal)+bh*.365*reveal;
  if(p.front||reveal){
-  g.save();g.globalAlpha=smooth((t-2.9)/1.5);orient(g,p,ax,ay,reveal);
-  art(g,c,-cw/2,-ch/2,cw,ch,t);g.restore();
+  const blend=smooth((t-3.35)/1.15);
+  ornamentLight(g,ax,ay,cw,smooth((t-1.3)/1.2)*(1-blend),c.slot,t);
+  if(blend>0){
+   g.save();g.globalAlpha=blend;orient(g,p,ax,ay,reveal);
+   art(g,c,-cw/2,-ch/2,cw,ch,t);g.restore();
+  }
  }
  if(reveal){g.globalAlpha=reveal;g.fillStyle='#ffe4aa';
   const bottom=writeLines(g,c.title||'星夜聖誕',bw/2,590,510,'28px serif',34);
