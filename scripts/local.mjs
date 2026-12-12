@@ -1,12 +1,12 @@
 import {createServer} from 'node:http';
-import {readFile,writeFile,mkdir,rm} from 'node:fs/promises';
+import {readFile,mkdir} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 import worker from '../src/worker.mjs';
 const base=fileURLToPath(new URL('../',import.meta.url));
 export async function localServer({port=8787,directory=resolve(base,'.runtime'),vars={}}={}){
- await mkdir(resolve(directory,'photos'),{recursive:true});
+ await mkdir(directory,{recursive:true});
  const sqlite=new DatabaseSync(resolve(directory,'noel.sqlite'));
  sqlite.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000');
  class Statement{
@@ -19,7 +19,6 @@ export async function localServer({port=8787,directory=resolve(base,'.runtime'),
  const db={prepare:q=>new Statement(q),batch(stmts){try{sqlite.exec('BEGIN');const res=stmts.map(s=>s.run());sqlite.exec('COMMIT');return Promise.resolve(res)}catch(e){sqlite.exec('ROLLBACK');return Promise.reject(e)}}};
  const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.m4a':'audio/mp4'};
  const files=resolve(base,'public'),env={...vars,DB:db,
-  PHOTOS:{put:(key,bytes)=>writeFile(resolve(directory,'photos',key),bytes),delete:key=>rm(resolve(directory,'photos',key),{force:true}),async get(key){try{return {body:await readFile(resolve(directory,'photos',key))}}catch{return null}}},
   ASSETS:{async fetch(req){const url=new URL(req.url),path=resolve(files,'.'+decodeURIComponent(url.pathname==='/'?'/index.html':url.pathname));
    if(!path.startsWith(files+sep))return new Response(null,{status:404});
    try{return new Response(await readFile(path),{headers:{'Content-Type':types[extname(path)]||'application/octet-stream','X-Content-Type-Options':'nosniff'}})}catch{return new Response(null,{status:404})}

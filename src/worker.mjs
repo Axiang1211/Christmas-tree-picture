@@ -40,7 +40,7 @@ async function identity(token,clientId){
   return data;
  }catch(e){if(e instanceof Problem)throw e;throw new Problem(401,'Google 登入驗證失敗。')}
 }
-function visible(c,me){return c&&(c.status==='approved'||c.owner===me?.owner||(me?.admin&&c.status==='pending'))}
+const summary="id,owner,title,message,effect,slot,asset<>'' AS asset,status,note,rev,updated";
 function view(c,me){
  const mine=c.owner===me?.owner;
  return {id:c.id,title:c.title,message:c.message,effect:c.effect,slot:c.slot,status:c.status,rev:c.rev,mine,note:mine||me?.admin?c.note:'',image:c.asset?'/api/image/'+c.id+'?v='+c.rev:''};
@@ -59,7 +59,7 @@ export default {async fetch(req,env){
  const url=new URL(req.url),path=url.pathname,db=env.DB;
  if(!path.startsWith('/api/'))return env.ASSETS.fetch(req);
  try{
-  must(db&&env.PHOTOS,503,'共用樹尚未連接雲端儲存。');
+  must(db,503,'共用樹尚未連接雲端儲存。');
   if(!configured.has(db)){configured.set(db,db.batch(schema.map(s=>db.prepare(s))).catch(e=>{configured.delete(db);throw e}))}
   await configured.get(db);
   if(!['GET','HEAD'].includes(req.method))must(req.headers.get('origin')===url.origin,403,'請從本站操作。');
@@ -79,21 +79,22 @@ export default {async fetch(req,env){
   }
   if(req.method==='GET'&&path==='/api/cards'){
    const scope=url.searchParams.get('scope')||'public';
-   let q=db.prepare("SELECT * FROM cards WHERE status='approved' ORDER BY updated DESC");
-   if(scope==='mine'){must(me,401,'請先登入。');q=db.prepare('SELECT * FROM cards WHERE owner=? ORDER BY updated DESC').bind(me.owner)}
-   else if(scope==='review'){must(me?.admin,403,'需要管理員權限。');q=db.prepare("SELECT * FROM cards WHERE status IN ('pending','approved') ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, updated")}
+   let q=db.prepare("SELECT "+summary+" FROM cards WHERE status='approved' ORDER BY updated DESC");
+   if(scope==='mine'){must(me,401,'請先登入。');q=db.prepare('SELECT '+summary+' FROM cards WHERE owner=? ORDER BY updated DESC').bind(me.owner)}
+   else if(scope==='review'){must(me?.admin,403,'需要管理員權限。');q=db.prepare("SELECT "+summary+" FROM cards WHERE status IN ('pending','approved') ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, updated")}
    else must(scope==='public',400,'查詢有誤。');
    return json({cards:(await q.all()).results.map(c=>view(c,me))});
   }
   const match=/^\/api\/(cards|image|review)\/([a-f0-9-]+)$/.exec(path);
   must(match&&uuid.test(match[2]),404,'找不到吊飾。');
-  const [,action,id]=match,c=await db.prepare('SELECT * FROM cards WHERE id=?').bind(id).first();
+  const [,action,id]=match;
   if(req.method==='GET'&&action==='image'){
-   must(visible(c,me)&&c.asset,404,'找不到圖片。');
-   const obj=await env.PHOTOS.get(c.asset);must(obj,404,'找不到圖片。');
-   return new Response(obj.body,{headers:{'Content-Type':'image/jpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+   const photo=await db.prepare("SELECT asset FROM cards WHERE id=? AND asset<>'' AND (status='approved' OR owner=? OR (?=1 AND status='pending'))").bind(id,me?.owner||'',Number(!!me?.admin)).first();
+   must(photo,404,'找不到圖片。');
+   return new Response(decode64(photo.asset),{headers:{'Content-Type':'image/jpeg','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
   }
   must(me,401,'請先登入。');
+  const c=await db.prepare('SELECT '+summary+' FROM cards WHERE id=?').bind(id).first();
   if(action==='review'&&req.method==='POST'){
    must(me.admin,403,'需要管理員權限。');must(c,404,'找不到吊飾。');
    const b=await body(req,2000);const allowed={pending:['approved','rejected'],approved:['removed']};
@@ -106,22 +107,19 @@ export default {async fetch(req,env){
   if(req.method==='DELETE'){
    must(c,404,'找不到吊飾。');const b=await body(req,300);
    const result=await db.prepare('DELETE FROM cards WHERE id=? AND owner=? AND rev=?').bind(id,me.owner,b.rev??-1).run();must(result.meta.changes,409,'作品已更新。');
-   if(c.asset)await env.PHOTOS.delete(c.asset);return json({ok:true});
+   return json({ok:true});
   }
   must(req.method==='PUT',405,'不支援此操作。');
   const b=await body(req,1800000),[title,msg,effect,slot]=fields(b);
   must(b.rev===(c?.rev??0),409,'作品已更新，請重新開啟。');
   if(!c){const total=await db.prepare('SELECT COUNT(*) AS n FROM cards WHERE owner=?').bind(me.owner).first();must(total.n<120,429,'帳號的吊飾已達 120 枚。')}
-  const bytes=b.image?jpeg(b.image):null;
-  const asset=bytes?crypto.randomUUID():b.image===null?'':c?.asset||'';
-  must(asset||msg||title,400,'請加入照片或祝福。');
-  if(bytes)await env.PHOTOS.put(asset,bytes);
-  try{
-   const sql=c?db.prepare("UPDATE cards SET title=?,message=?,effect=?,slot=?,asset=?,status=?,note='',rev=rev+1,updated=? WHERE id=? AND owner=? AND rev=?").bind(title,msg,effect,slot,asset,b.status,Date.now(),id,me.owner,b.rev)
-    :db.prepare("INSERT INTO cards(id,owner,title,message,effect,slot,asset,status,rev,updated) VALUES(?,?,?,?,?,?,?,?,1,?)").bind(id,me.owner,title,msg,effect,slot,asset,b.status,Date.now());
-   const res=await sql.run();must(res.meta.changes,409,'作品已更新。');
-  }catch(err){if(bytes)await env.PHOTOS.delete(asset);throw err}
-  if(c?.asset&&c.asset!==asset)await env.PHOTOS.delete(c.asset);
+  // A bounded JPEG in base64 fits a D1 row. Preserve it on metadata-only edits.
+  if(b.image)jpeg(b.image);
+  const asset=b.image?b.image.slice(23):b.image===null||!c?'':null;
+  must((asset??c?.asset)||msg||title,400,'請加入照片或祝福。');
+  const sql=c?db.prepare("UPDATE cards SET title=?,message=?,effect=?,slot=?,asset=COALESCE(?,asset),status=?,note='',rev=rev+1,updated=? WHERE id=? AND owner=? AND rev=?").bind(title,msg,effect,slot,asset,b.status,Date.now(),id,me.owner,b.rev)
+   :db.prepare("INSERT INTO cards(id,owner,title,message,effect,slot,asset,status,rev,updated) VALUES(?,?,?,?,?,?,?,?,1,?)").bind(id,me.owner,title,msg,effect,slot,asset,b.status,Date.now());
+  const res=await sql.run();must(res.meta.changes,409,'作品已更新。');
   return json({id,rev:b.rev+1});
  }catch(e){
   if(e instanceof Problem)return json({error:e.message},e.status);

@@ -16,12 +16,12 @@
 ## GitHub 與 Cloudflare 部署
 
 1. 以有部署權限的帳號在 Cloudflare Workers & Pages 匯入此儲存庫，分支選 `main`，根目錄用專案根目錄。使用 Node.js 24。安裝階段無需第三方執行期套件，建置指令可使用 `npm test`，部署指令使用 `npm run deploy`。
-2. 確認帳號已開通 R2，並允許部署建立 Worker、D1 與 R2。Wrangler 4 依 `wrangler.jsonc` 綁定 `DB` 和私有 `PHOTOS`。資料表在第一次 API 請求時建立。預覽環境應使用自己的資料庫與 bucket。
-3. 網站使用 Google Identity Services。設定檔預設採用 Dreamsworld 3D Cards 的公開 Google Web Client ID。請在該 OAuth 用戶端的 **Authorized JavaScript origins** 加入正式網站的完整 origin（含 https，沒有路徑）；自訂網域和 workers.dev 網址要分別加入。若使用獨立用戶端，將 `GOOGLE_CLIENT_ID` 換成新的公開 client ID 再部署。
+2. 允許部署建立 Worker 和 D1。Wrangler 4 依 `wrangler.jsonc` 綁定 `DB`。資料表在第一次 API 請求時建立。照片限制為每張 1.3 MB，使用 Base64 與祝福共同儲存，無需 R2。請依資料庫容量監控用量，並將預覽與正式資料分開。
+3. 網站使用 Google Identity Services。請在網站的 OAuth 用戶端的 **Authorized JavaScript origins** 加入正式網站的完整 origin（含 https，沒有路徑）；自訂網域和 workers.dev 網址要分別加入。若使用獨立用戶端，將 `GOOGLE_CLIENT_ID` 換成新的公開 client ID 再部署。
 4. 管理員預設為專案擁有者指定的 Google 帳號；程式只儲存正規化 Email 的 SHA-256 指紋。Worker 核對 Google 簽章及驗證過的 Email 後才賦予角色。若更換管理員，在 Cloudflare 設定 `ADMIN_EMAIL_SHA256` 並讓原有管理員工作階段失效。
 5. 部署後以無痕視窗確認可查看已核准卡片，再以管理員身分登入，確認待審照片可核准、已公開卡片可下架。
 
-公開狀態及照片權限由 Worker 逐次檢查。圖片 bucket 應維持私人。API 和照片回應使用 no-store。請勿替 `/api/*` 加上覆寫快取的 CDN 規則。
+公開狀態及照片權限由 Worker 逐次檢查。API 和照片回應使用 no-store。請勿替 `/api/*` 加上覆寫快取的 CDN 規則。
 
 ## 本機啟動
 
@@ -31,7 +31,7 @@
 npm start
 ```
 
-開啟 http://127.0.0.1:8787 。本機伺服器用 SQLite 與本機圖片目錄模擬雲端儲存。設定 `GOOGLE_CLIENT_ID` 環境變數並在 Google 允許此本機 origin 後，即可測試登入。預設本機只監聽 loopback。
+開啟 http://127.0.0.1:8787 。本機伺服器用 SQLite模擬雲端儲存。設定 `GOOGLE_CLIENT_ID` 環境變數並在 Google 允許此本機 origin 後，即可測試登入。預設本機只監聽 loopback。
 
 ```sh
 npm test
@@ -44,4 +44,4 @@ npm run standalone
 
 影片主要使用 WebCodecs 輸出 H.264（576 × 1024、24 fps），不支援該編碼器時改走內建的 H.264 Baseline 編碼（288 × 512、12 fps，約 32 MB）。兩種路徑都把 AAC 配樂封裝進 MP4。匯出不會上傳訪客照片，也不需要影片容器或編碼服務。
 
-`public/` 是網站、粒子樹和本機影片編碼器；`src/worker.mjs` 是帳號、D1 資料和 R2 圖片 API；`scripts/local.mjs` 與 `test/` 可在沒有 Cloudflare 帳號的情況下驗證存取權限。
+`public/` 是網站、粒子樹和本機影片編碼器；`src/worker.mjs` 是帳號、D1 資料和圖片 API；`scripts/local.mjs` 與 `test/` 可在沒有 Cloudflare 帳號的情況下驗證存取權限。

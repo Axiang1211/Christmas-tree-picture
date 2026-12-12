@@ -15,14 +15,8 @@
       "database_name": "christmas-tree-picture-db"
     }
   ],
-  "r2_buckets": [
-    {
-      "binding": "PHOTOS",
-      "bucket_name": "christmas-tree-picture-media"
-    }
-  ],
   "keep_vars": true,
   "vars": {
-    "GOOGLE_CLIENT_ID": "210055593962-3ajro5cogq75030114aqmh737itftgcl.apps.googleusercontent.com"
+    "GOOGLE_CLIENT_ID": "210055593962-ln23nr4a06l8l1r4qi2hju77i32nsctt.apps.googleusercontent.com"
   }
 }

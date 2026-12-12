@@ -40,7 +40,7 @@ test('visitor, author, another member and moderator: full publication lifecycle'
   assert.equal((await request('review/'+id,admin,'POST',{rev:1,status:'approved'})).status,409);
   assert.equal((await request('review/'+id,admin,'POST',{rev:2,status:'approved'})).status,200);
   assert.equal((await (await request('cards')).json()).cards[0].id,id);
-  assert.equal((await request(photo)).status,200);
+  assert.deepEqual(Buffer.from(await (await request(photo)).arrayBuffer()),Buffer.from(c.image.split(',')[1],'base64'));
   const id2=crypto.randomUUID();assert.equal((await request('cards/'+id2,other,'PUT',{...c,status:'pending'})).status,200);
   assert.equal((await request('review/'+id2,admin,'POST',{rev:1,status:'approved'})).status,409);
   assert.equal((await request('review/'+id,admin,'POST',{rev:3,status:'removed',note:'Please revise'})).status,200);
